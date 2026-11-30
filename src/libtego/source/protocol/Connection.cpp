@@ -403,7 +403,13 @@ void ConnectionPrivate::socketReadable()
         if (data.isEmpty()) {
             channel->closeChannel();
         } else {
-            channel->receivePacket(data);
+            try {
+                channel->receivePacket(data);
+            } catch (const std::exception& e) {
+                TEGO_BUG() << "Channel::receivePacket() threw exception; closing connection: " << e.what();
+                // kill the socket and let closed() signal deal with cleanup
+                socket->abort();
+            }
         }
     }
 }
