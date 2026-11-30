@@ -37,15 +37,15 @@ class CryptoKey
 {
 public:
     // loads public key from service id
-    bool loadFromServiceId(const QByteArray &data);
+    // updates internal keys and return true on success, false on failure
+    bool loadFromServiceId(const QByteArray &data) noexcept;
     // load private key from ed25519 KeyBlob format
-    bool loadFromKeyBlob(const QByteArray& keyBlob);
+    // updates internal keys and return true on success, false on failure
+    bool loadFromKeyBlob(const QByteArray& keyBlob) noexcept;
     // load from Service Id
 
-    void clear();
-
     bool isLoaded() const { return privateKey_ != nullptr || publicKey_ != nullptr; }
-    bool isPrivate() const;
+    bool isPrivate() const noexcept;
 
     // write to tor's 'KeyBlob' format
     QByteArray encodedKeyBlob() const;
@@ -54,11 +54,12 @@ public:
     // sign data with our private key
     QByteArray signData(const QByteArray &data) const;
     // verify data signature against public key
-    bool verifyData(const QByteArray &data, QByteArray signature) const;
+    // returns true on successful verification, false otherwise
+    bool verifyData(const QByteArray &data, QByteArray signature) const noexcept;
 
 private:
-    std::shared_ptr<tego_ed25519_private_key_t> privateKey_;
-    std::shared_ptr<tego_ed25519_public_key_t> publicKey_;
+    std::shared_ptr<tego_ed25519_private_key_t> privateKey_ = {};
+    std::shared_ptr<tego_ed25519_public_key_t> publicKey_ = {};
 };
 
 QByteArray torControlHashedPassword(const QByteArray &password);

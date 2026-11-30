@@ -35,59 +35,61 @@
 #include "Useful.h"
 #include "utils/StringUtil.h"
 
-bool CryptoKey::loadFromServiceId(const QByteArray& data)
+bool CryptoKey::loadFromServiceId(const QByteArray& data) noexcept
 {
-    this->clear();
-    // convert string to service id
-    std::unique_ptr<tego_v3_onion_service_id_t> serviceId;
-    tego_v3_onion_service_id_from_string(
-        tego::out(serviceId),
-        data.data(),
-        static_cast<size_t>(data.size()),
-        tego::throw_on_error());
+    try {
+        // convert string to service id
+        std::unique_ptr<tego_v3_onion_service_id_t> serviceId;
+        tego_v3_onion_service_id_from_string(
+            tego::out(serviceId),
+            data.data(),
+            static_cast<size_t>(data.size()),
+            tego::throw_on_error());
 
-    // extract public key from service id
-    std::unique_ptr<tego_ed25519_public_key_t> publicKey;
-    tego_ed25519_public_key_from_v3_onion_service_id(
-        tego::out(publicKey),
-        serviceId.get(),
-        tego::throw_on_error());
-    this->publicKey_ = std::move(publicKey);
+        // extract public key from service id
+        std::unique_ptr<tego_ed25519_public_key_t> publicKey;
+        tego_ed25519_public_key_from_v3_onion_service_id(
+            tego::out(publicKey),
+            serviceId.get(),
+            tego::throw_on_error());
 
-    return true;
+        this->privateKey_ = {};
+        this->publicKey_ = std::move(publicKey);
+
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 
-bool CryptoKey::loadFromKeyBlob(const QByteArray& keyBlob)
+bool CryptoKey::loadFromKeyBlob(const QByteArray& keyBlob) noexcept
 {
-    this->clear();
+    try {
+        // convert keyblob to private key
+        std::unique_ptr<tego_ed25519_private_key_t> privateKey;
+        tego_ed25519_private_key_from_ed25519_keyblob(
+            tego::out(privateKey),
+            keyBlob.data(),
+            static_cast<size_t>(keyBlob.size()),
+            tego::throw_on_error());
 
-    // convert keyblob to private key
-    std::unique_ptr<tego_ed25519_private_key_t> privateKey;
-    tego_ed25519_private_key_from_ed25519_keyblob(
-        tego::out(privateKey),
-        keyBlob.data(),
-        static_cast<size_t>(keyBlob.size()),
-        tego::throw_on_error());
-    this->privateKey_ = std::move(privateKey);
+        // claculate public key from private
+        std::unique_ptr<tego_ed25519_public_key_t> publicKey;
+        tego_ed25519_public_key_from_ed25519_private_key(
+            tego::out(publicKey),
+            privateKey.get(),
+            tego::throw_on_error());
 
-    // claculate public key from private
-    std::unique_ptr<tego_ed25519_public_key_t> publicKey;
-    tego_ed25519_public_key_from_ed25519_private_key(
-        tego::out(publicKey),
-        this->privateKey_.get(),
-        tego::throw_on_error());
-    this->publicKey_ = std::move(publicKey);
+        this->privateKey_ = std::move(privateKey);
+        this->publicKey_ = std::move(publicKey);
 
-    return true;
+        return true;
+    } catch (const std::exception& ex) {
+        return false;
+    }
 }
 
-void CryptoKey::clear()
-{
-    privateKey_ = {};
-    publicKey_ = {};
-}
-
-bool CryptoKey::isPrivate() const
+bool CryptoKey::isPrivate() const noexcept
 {
     return privateKey_.get() != nullptr;
 }
@@ -146,23 +148,27 @@ QByteArray CryptoKey::signData(const QByteArray &msg) const
     return retval;
 }
 
-bool CryptoKey::verifyData(const QByteArray &msg, QByteArray signatureBytes) const
+bool CryptoKey::verifyData(const QByteArray &msg, QByteArray signatureBytes) const noexcept
 {
-    // load signature from buffer
-    std::unique_ptr<tego_ed25519_signature_t> signature;
-    tego_ed25519_signature_from_bytes(
-        tego::out(signature),
-        reinterpret_cast<const uint8_t*>(signatureBytes.data()),
-        static_cast<size_t>(signatureBytes.size()),
-        tego::throw_on_error());
+    try {
+        // load signature from buffer
+        std::unique_ptr<tego_ed25519_signature_t> signature;
+        tego_ed25519_signature_from_bytes(
+            tego::out(signature),
+            reinterpret_cast<const uint8_t*>(signatureBytes.data()),
+            static_cast<size_t>(signatureBytes.size()),
+            tego::throw_on_error());
 
-    // verify it against msg and our public key
-    return tego_ed25519_signature_verify(
-        signature.get(),
-        reinterpret_cast<const uint8_t*>(msg.data()),
-        static_cast<size_t>(msg.size()),
-        this->publicKey_.get(),
-        tego::throw_on_error());
+        // verify it against msg and our public key
+        return tego_ed25519_signature_verify(
+            signature.get(),
+            reinterpret_cast<const uint8_t*>(msg.data()),
+            static_cast<size_t>(msg.size()),
+            this->publicKey_.get(),
+            tego::throw_on_error());
+    } catch(...) {
+        return false;
+    }
 }
 
 /* Cryptographic hash of a password as expected by Tor's HashedControlPassword */
